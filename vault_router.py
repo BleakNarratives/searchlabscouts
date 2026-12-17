@@ -52,7 +52,7 @@ def chat_with_failover(messages, temperature=0.3, timeout=90, preferred_tier=Non
             "Content-Type": "application/json",
             "Authorization": f"Bearer {p.get('api_key', 'not-needed')}",
             "HTTP-Referer": "https://github.com",
-            "X-Title": "SearchLabScouts"
+            "X-Title": "SearchLabScouts", "User-Agent": "Mozilla/5.0 (Linux; Android 14) SearchLabScouts/1.0"
         }
         try:
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")

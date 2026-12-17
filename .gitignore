@@ -1,3 +1,4 @@
 backups/
 *.tmp
 __pycache__/
+ledger/tui_stream.log

@@ -2,10 +2,10 @@
 skill_id: adaptive-edge-orchestration
 version: 1.0.0
 license_tier: Apprentice
-xp_runs: 0
+xp_runs: 1
 successful_runs: 0
-certified_seconds: 0
-last_evolved: "1970-01-01T00:00:00Z"
+certified_seconds: 8.03
+last_evolved: "2026-12-17T12:03:58.245339+00:00"
 active_heuristics:
   - "Compress telemetry payloads before remote inference."
   - "Adapt context window and concurrency to live available RAM, battery, and CPU load."

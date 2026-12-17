@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-import json, os, re, shutil, subprocess, sys
-from datetime import datetime, timezone
+import json, os, re, subprocess, sys
+from vault_storage import backup_vault, prepare_vault, write_vault
 
 VAULT = os.path.expanduser("~/.concierge/vault.json")
 KEY_MAP = {
@@ -37,8 +37,13 @@ except Exception:
         m = re.match(r"^\s*(?:export\s+)?([A-Za-z0-9_-]+)\s*[:=]\s*['\"]?([^'\"\s]+)['\"]?", line)
         if m: extracted[m.group(1).upper()] = m.group(2)
 
-shutil.copy2(VAULT, f"{VAULT}.{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.bak")
-vault = json.load(open(VAULT, encoding="utf-8"))
+prepare_vault(VAULT)
+backup_vault(VAULT)
+if os.path.exists(VAULT):
+    with open(VAULT, encoding="utf-8") as source:
+        vault = json.load(source)
+else:
+    vault = {"providers": []}
 
 updated = 0
 for env_name, secret_val in extracted.items():
@@ -50,7 +55,5 @@ for env_name, secret_val in extracted.items():
                     p["api_key"] = secret_val
                     updated += 1
 
-with open(VAULT, "w", encoding="utf-8") as f:
-    json.dump(vault, f, indent=2)
-os.chmod(VAULT, 0o600)
+write_vault(VAULT, vault)
 print(f"[VAULT MERGE] Parsed {len(extracted)} secrets -> updated {updated} provider slots safely.")

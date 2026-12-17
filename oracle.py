@@ -24,17 +24,20 @@ def last_hash():
     return hashlib.sha256(lines[-1].encode()).hexdigest() if lines else "0" * 64
 
 def log_ledger(rec):
+    os.makedirs(os.path.dirname(LEDGER), mode=0o700, exist_ok=True)
+    os.chmod(os.path.dirname(LEDGER), 0o700)
     rec["prev_hash"] = last_hash()
     rec["entry_hash"] = hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()
-    with open(LEDGER, "a", encoding="utf-8") as f:
+    fd = os.open(LEDGER, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")
 
 def git_commit(msg):
-    try:
-        subprocess.run(["git", "-C", BASE, "add", "SKILL.md", "ledger/ce_ledger.jsonl"], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run(["git", "-C", BASE, "commit", "-m", msg], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except Exception:
-        pass
+    subprocess.run(
+        ["git", "-C", BASE, "commit", "--only", "-m", msg, "--", "SKILL.md"],
+        check=True,
+    )
 
 def query_oracle(skill_md, telemetry, outcome):
     sys_msg = (
@@ -58,9 +61,11 @@ def evolve(telemetry, prompt, succ, dur, err=""):
     rate = round((ok / xp) * 100.0, 2)
     tier = tier_for(xp, rate)
     ts = datetime.now(timezone.utc).isoformat()
-    out = {"timestamp": ts, "prompt": prompt[:140], "success": succ, "duration_sec": round(dur, 3),
-           "new_xp_runs": xp, "new_successful_runs": ok, "new_success_rate_pct": rate,
-           "new_certified_seconds": sec, "computed_license_tier": tier, "error": err or None}
+    out = {"timestamp": ts, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+           "success": succ, "duration_sec": round(dur, 3), "new_xp_runs": xp,
+           "new_successful_runs": ok, "new_success_rate_pct": rate,
+           "new_certified_seconds": sec, "computed_license_tier": tier,
+           "error_type": type(err).__name__ if err else None}
     log_ledger(out)
     shutil.copy2(SKILL, os.path.join(BACKUPS, f"SKILL_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.bak"))
     try:
@@ -76,7 +81,8 @@ def evolve(telemetry, prompt, succ, dur, err=""):
     tmp = SKILL + ".tmp"
     open(tmp, "w", encoding="utf-8").write(new_md.rstrip() + "\n")
     os.replace(tmp, SKILL)
-    git_commit(f"Oracle evolution: Run #{xp} [{tier}] ({sec}s CE)")
+    if os.environ.get("ORACLE_AUTO_COMMIT") == "1":
+        git_commit(f"Oracle evolution: Run #{xp} [{tier}] ({sec}s CE)")
     print(f"[ORACLE] Evolved SKILL.md -> Run #{xp} | Tier: {tier} | CE: {sec}s")
 
 if __name__ == "__main__":

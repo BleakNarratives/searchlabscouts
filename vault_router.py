@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json, os, re, urllib.request
+from provider_security import open_provider_request
 
 VAULT_PATH = os.path.expanduser("~/.concierge/vault.json")
 HEAVY_RE = re.compile(
@@ -52,11 +53,11 @@ def chat_with_failover(messages, temperature=0.3, timeout=90, preferred_tier=Non
             "Content-Type": "application/json",
             "Authorization": f"Bearer {p.get('api_key', 'not-needed')}",
             "HTTP-Referer": "https://github.com",
-            "X-Title": "SearchLabScouts", "User-Agent": "Mozilla/5.0 (Linux; Android 14) SearchLabScouts/1.0"
+            "X-Title": "SearchLabScouts", "User-Agent": "SearchLabScouts/1.0"
         }
         try:
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with open_provider_request(req, timeout=timeout) as r:
                 txt = json.loads(r.read().decode())["choices"][0]["message"]["content"]
                 return txt, p["name"], p["model"]
         except Exception as e:

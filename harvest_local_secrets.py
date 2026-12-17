@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-import glob, json, os, re, shutil
-from datetime import datetime, timezone
+import json, os, re, sys
+from vault_storage import backup_vault, prepare_vault, write_vault
 
 HOME = os.path.expanduser("~")
 VAULT = os.path.join(HOME, ".concierge", "vault.json")
@@ -14,18 +14,6 @@ PATTERNS = {
     "SAMBANOVA": (re.compile(r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b"), ["sambanova-free"])
 }
 
-SCAN_GLOBS = [
-    os.path.join(HOME, ".bashrc"),
-    os.path.join(HOME, ".zshrc"),
-    os.path.join(HOME, ".profile"),
-    os.path.join(HOME, ".env*"),
-    os.path.join(HOME, "*", ".env*"),
-    os.path.join(HOME, ".concierge", "*"),
-    os.path.join(HOME, ".config", "*", "*"),
-    os.path.join(HOME, ".gemini", "*"),
-    os.path.join(HOME, ".openrouter", "*")
-]
-
 found = {}
 
 # 1. Scan active environment variables
@@ -36,36 +24,35 @@ for k, v in os.environ.items():
             if m and label not in found:
                 found[label] = (m.group(1), f"env:{k}")
 
-# 2. Scan local config, dotfile, and backup paths (skipping large files > 256KB)
+# 2. Scan only explicitly supplied files (skipping large files > 256KB).
 checked_files = set()
-for pattern in SCAN_GLOBS:
-    for path in glob.glob(pattern):
-        if not os.path.isfile(path) or path in checked_files or path == VAULT:
+for path in sys.argv[1:]:
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(path) or path in checked_files or path == VAULT:
+        continue
+    checked_files.add(path)
+    if os.path.getsize(path) > 262144:
+        continue
+    with open(path, "r", encoding="utf-8", errors="ignore") as source_file:
+        content = source_file.read()
+    for label, (rx, _) in PATTERNS.items():
+        if label in found:
             continue
-        checked_files.add(path)
-        try:
-            if os.path.getsize(path) > 262144:
-                continue
-            content = open(path, "r", encoding="utf-8", errors="ignore").read()
-            for label, (rx, _) in PATTERNS.items():
-                if label in found:
-                    continue
-                if label == "SAMBANOVA" and "sambanova" not in content.lower():
-                    continue
-                m = rx.search(content)
-                if m:
-                    found[label] = (m.group(1), os.path.basename(path))
-        except Exception:
+        if label == "SAMBANOVA" and "sambanova" not in content.lower():
             continue
+        match = rx.search(content)
+        if match:
+            found[label] = (match.group(1), os.path.basename(path))
 
 if not found:
-    print("[HARVEST] No existing API keys found in environment or local dotfiles.")
+    print("[HARVEST] No existing API keys found in environment or explicitly supplied files.")
     raise SystemExit(0)
 
-os.makedirs(os.path.dirname(VAULT), mode=0o700, exist_ok=True)
+prepare_vault(VAULT)
 if os.path.exists(VAULT):
-    shutil.copy2(VAULT, f"{VAULT}.{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.bak")
-    vault = json.load(open(VAULT, encoding="utf-8"))
+    backup_vault(VAULT)
+    with open(VAULT, encoding="utf-8") as source:
+        vault = json.load(source)
 else:
     vault = {"providers": []}
 
@@ -79,7 +66,5 @@ for label, (secret, src) in found.items():
             p["api_key"] = secret
             updated_slots += 1
 
-with open(VAULT, "w", encoding="utf-8") as f:
-    json.dump(vault, f, indent=2)
-os.chmod(VAULT, 0o600)
+write_vault(VAULT, vault)
 print(f"[HARVEST COMPLETE] Restored {len(found)} key(s) across {updated_slots} vault slots.")

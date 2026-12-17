@@ -1,4 +1,7 @@
 backups/
 *.tmp
 __pycache__/
+ledger/*.jsonl
 ledger/tui_stream.log
+ledger/dissonance_incidents/
+ledger/discovered_models.json

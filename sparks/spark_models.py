@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 import json, os, urllib.request
 from datetime import datetime, timezone
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from provider_security import open_provider_request
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VAULT = os.path.expanduser("~/.concierge/vault.json")
@@ -21,7 +25,7 @@ def probe_models(prov):
         "Authorization": f"Bearer {prov.get('api_key', 'not-needed')}",
         "User-Agent": "SearchLabScouts-ModelSpark/1.0"
     })
-    with urllib.request.urlopen(req, timeout=8) as r:
+    with open_provider_request(req, timeout=8) as r:
         raw = json.loads(r.read().decode())
         ids = [m.get("id") for m in raw.get("data", []) if isinstance(m, dict) and m.get("id")]
         free_or_moe = [m for m in ids if any(k in m.lower() for k in (":free", "moe", "oss", "flash", "glm", "qwen", "llama"))]

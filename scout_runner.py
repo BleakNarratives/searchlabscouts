@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-import concurrent.futures, json, os, subprocess, sys, tempfile, time, urllib.request
+import concurrent.futures, json, os, subprocess, sys, tempfile, time
+from vault_router import chat_with_failover
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SPARKS = os.path.join(BASE, "sparks")
 SKILL = os.path.join(BASE, "SKILL.md")
 ORACLE = os.path.join(BASE, "oracle.py")
-API_URL = os.environ.get("LLM_CHAT_URL", "http://127.0.0")
-API_KEY = os.environ.get("LLM_API_KEY", "not-needed")
-MODEL = os.environ.get("LLM_MODEL", "default")
 
 def run_spark(p):
     try:
@@ -28,13 +26,11 @@ def main():
     skill_md = open(SKILL, encoding="utf-8").read()
     succ, err = False, ""
     try:
-        body = json.dumps({"model": MODEL, "messages": [
+        ans, prov, mod = chat_with_failover([
             {"role": "system", "content": f"Follow SKILL.md & adapt to telemetry:\n{skill_md}\nTelemetry:\n{json.dumps(tel)}"},
             {"role": "user", "content": prompt}
-        ]}).encode()
-        req = urllib.request.Request(API_URL, data=body, headers={"Content-Type": "application/json", "Authorization": f"Bearer {API_KEY}"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            print("\n" + json.loads(r.read().decode())["choices"][0]["message"]["content"] + "\n")
+        ])
+        print(f"[ROUTE] Served by {prov} ({mod})\n\n{ans}\n")
         succ = True
     except Exception as e:
         err = str(e); print(f"[ERROR] {err}", file=sys.stderr)

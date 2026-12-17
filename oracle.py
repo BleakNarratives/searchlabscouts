@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-import hashlib, json, os, re, shutil, subprocess, sys, urllib.request
+import hashlib, json, os, re, shutil, subprocess, sys
+from vault_router import chat_with_failover
 from datetime import datetime, timezone
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -41,19 +42,13 @@ def query_oracle(skill_md, telemetry, outcome):
         "Preserve --- YAML frontmatter. Set exact numbers from outcome for xp_runs, successful_runs, certified_seconds, license_tier, last_evolved, and bump version.\n"
         "Refine active_heuristics and Learned Edge-Case Rules using ONLY real facts in telemetry and outcome. Output raw Markdown only, no code fences."
     )
-    body = json.dumps({
-        "model": MODEL, "temperature": 0.2,
-        "messages": [
-            {"role": "system", "content": sys_msg},
-            {"role": "user", "content": json.dumps({"skill_md": skill_md, "telemetry": telemetry, "outcome": outcome})}
-        ]
-    }).encode()
-    req = urllib.request.Request(API_URL, data=body, headers={"Content-Type": "application/json", "Authorization": f"Bearer {API_KEY}"})
-    with urllib.request.urlopen(req, timeout=90) as r:
-        txt = json.loads(r.read().decode())["choices"][0]["message"]["content"].strip()
-        f = chr(96) * 3
-        txt = re.sub(rf"^{f}(?:markdown|md)?\s*\n", "", txt)
-        return re.sub(rf"\n{f}\s*$", "", txt)
+    txt, _, _ = chat_with_failover([
+        {"role": "system", "content": sys_msg},
+        {"role": "user", "content": json.dumps({"skill_md": skill_md, "telemetry": telemetry, "outcome": outcome})}
+    ], temperature=0.2)
+    f = chr(96) * 3
+    txt = re.sub(rf"^{f}(?:markdown|md)?\s*\n", "", txt.strip())
+    return re.sub(rf"\n{f}\s*$", "", txt)
 
 def evolve(telemetry, prompt, succ, dur, err=""):
     cur = open(SKILL, encoding="utf-8").read()
